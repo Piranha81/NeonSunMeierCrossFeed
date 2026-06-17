@@ -129,6 +129,19 @@ void CrossfeedAudioProcessorEditor::resized()
     mainPanel_->setBounds(getLocalBounds());
     advancedPanel_->setBounds(getLocalBounds());
 
+    // Bypass button position (same in both modes)
+    const int maxKnob = juce::jmin(area.getWidth(), area.getHeight()) - 20;
+    int knobSize = juce::jmin(
+        static_cast<int>(juce::jlimit(100, 220, maxKnob) * 1.2f),
+        maxKnob);
+    const auto bypassRect = [&]
+    {
+        auto mainArea = area.withSizeKeepingCentre(knobSize, knobSize + 40);
+        mainArea.removeFromTop(knobSize);
+        return mainArea.removeFromTop(32).withSizeKeepingCentre(70, 24);
+    }();
+    bypassButton_.setBounds(bypassRect);
+
     if (showAdvanced_)
     {
         auto gridArea = area.reduced(6);
@@ -151,25 +164,12 @@ void CrossfeedAudioProcessorEditor::resized()
         setCell(row0,                        gainTrimLabel_, gainTrimSlider_);
         setCell(row1.removeFromLeft(cellW), midFreqLabel_,  midFreqSlider_);
         setCell(row1,                        highFreqLabel_, highFreqSlider_);
-
-        // On button always visible at top right (below toggle)
-        auto topRight = getLocalBounds().reduced(12, 10).removeFromTop(52);
-        topRight.removeFromLeft(210);
-        topRight.removeFromRight(80);
-        bypassButton_.setBounds(
-            topRight.removeFromTop(24).withSizeKeepingCentre(70, 24));
     }
     else
     {
-        const int maxKnob = juce::jmin(area.getWidth(), area.getHeight()) - 20;
-        int knobSize = juce::jmin(
-            static_cast<int>(juce::jlimit(100, 220, maxKnob) * 1.2f),
-            maxKnob);
-        auto mainArea = area.withSizeKeepingCentre(knobSize, knobSize + 40);
-
-        depthSlider_.setBounds(mainArea.removeFromTop(knobSize).reduced(6));
-        bypassButton_.setBounds(mainArea.removeFromTop(32)
-                                .withSizeKeepingCentre(70, 24));
+        depthSlider_.setBounds(
+            area.withSizeKeepingCentre(knobSize, knobSize + 40)
+                .removeFromTop(knobSize).reduced(6));
     }
 }
 
@@ -184,21 +184,24 @@ void CrossfeedAudioProcessorEditor::paint(juce::Graphics& g)
     const int logoSize = static_cast<int>(26 * 1.2f);
     const int gap = 4;
 
+    const auto pullUp = 10;
+    const float titleFontSize = 24.0f;
+    const float subFontSize = 14.0f;
+
     juce::Rectangle<int> logoRect;
     if (logo_.isValid())
     {
         logoRect = leftArea.removeFromLeft(logoSize)
                     .withSizeKeepingCentre(logoSize, logoSize);
+        logoRect.setY(logoRect.getY() - pullUp);
         g.drawImageWithin(logo_, logoRect.getX(), logoRect.getY(),
                           logoRect.getWidth(), logoRect.getHeight(),
                           juce::RectanglePlacement::centred);
         leftArea.removeFromLeft(gap);
     }
 
-    const auto pullUp = 10;
-
     g.setColour(juce::Colours::white);
-    auto neonFont = juce::Font(juce::FontOptions(20.0f, juce::Font::bold));
+    auto neonFont = juce::Font(juce::FontOptions(titleFontSize, juce::Font::bold));
     const auto neonWidth = std::ceil(juce::GlyphArrangement::getStringWidth(neonFont, "NEON"));
     g.setFont(neonFont);
     {
@@ -207,7 +210,7 @@ void CrossfeedAudioProcessorEditor::paint(juce::Graphics& g)
         g.drawText("NEON", r, juce::Justification::centredLeft);
     }
 
-    g.setFont(juce::Font(juce::FontOptions(20.0f, juce::Font::plain)));
+    g.setFont(juce::Font(juce::FontOptions(titleFontSize, juce::Font::plain)));
     {
         auto r = leftArea;
         r.setHeight(r.getHeight() - pullUp * 2);
@@ -218,7 +221,7 @@ void CrossfeedAudioProcessorEditor::paint(juce::Graphics& g)
     auto row2 = getLocalBounds().reduced(12, 10).removeFromTop(52).removeFromLeft(210);
     row2.removeFromTop(logoSize + gap);
     row2.setY(row2.getY() - pullUp);
-    g.setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::plain)));
+    g.setFont(juce::Font(juce::FontOptions(subFontSize, juce::Font::plain)));
     g.setColour(juce::Colour(0xFFAAAAAA));
     g.drawText("Meier Crossfeed",
                row2.withLeft(logoRect.getRight() > 0 ? logoRect.getRight() + gap : row2.getX()),

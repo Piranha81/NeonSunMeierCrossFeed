@@ -138,7 +138,7 @@ inline void MeierExtendedCrossfeed::processBlock(float* left, float* right, int 
         const float xfade = filteredMid + lpStateH_[0] * 0.5f;
 
         // Apply mix and re‑inject into opposite channels, then compensate
-        left[i]  = (inL + xfade * mix_) * compGain;
-        right[i] = (inR + xfade * mix_) * compGain;
+        left[i]  = inL + xfade * mix_ * compGain;
+        right[i] = inR + xfade * mix_ * compGain;
     }
 }
