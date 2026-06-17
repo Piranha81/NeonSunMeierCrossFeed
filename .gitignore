@@ -1,0 +1,40 @@
+# Build directories
+build/
+Build/
+cmake-build-*/
+out/
+
+# IDE / editor
+.vs/
+.vscode/
+.idea/
+*.sln
+*.suo
+*.user
+*.vcxproj*
+*.vcxproj.user
+*.vcxproj.filters
+*.db
+*.opendb
+*.opensdf
+*.log
+*.idb
+*.pdb
+*.ipch
+*.tlog
+.DS_Store
+Thumbs.db
+
+# JUCE (if cloned into project)
+/JUCE/
+
+# Plugin binaries
+*.vst3
+*.component
+*.app
+*.dll
+*.dylib
+*.so
+
+# Test artifacts
+Testing/
