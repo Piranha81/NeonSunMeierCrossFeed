@@ -32,9 +32,9 @@ CrossfeedAudioProcessorEditor::CrossfeedAudioProcessorEditor(
     toggleAdvancedButton_.onClick = [this] { toggleAdvanced(); };
     addAndMakeVisible(toggleAdvancedButton_);
 
-    setSize(320, 340);
+    setSize(290, 340);
     setResizable(true, true);
-    setResizeLimits(280, 300, 600, 600);
+    setResizeLimits(275, 300, 600, 600);
 }
 
 CrossfeedAudioProcessorEditor::~CrossfeedAudioProcessorEditor()
@@ -122,9 +122,9 @@ void CrossfeedAudioProcessorEditor::resized()
     auto area = getLocalBounds().reduced(12, 10);
     auto headerArea = area.removeFromTop(52);
 
-    headerArea.removeFromLeft(210);
+    headerArea.removeFromLeft(175);
     toggleAdvancedButton_.setBounds(
-        headerArea.removeFromRight(80).withSizeKeepingCentre(80, 22));
+        headerArea.removeFromRight(75).withSizeKeepingCentre(75, 22));
 
     mainPanel_->setBounds(getLocalBounds());
     advancedPanel_->setBounds(getLocalBounds());
@@ -132,8 +132,7 @@ void CrossfeedAudioProcessorEditor::resized()
     // Knob size (shared between modes for stable bypass position)
     const int maxKnob = juce::jmin(area.getWidth(), area.getHeight()) - 20;
     const int textBoxToButtonGap = 10;
-    const int extraBottom = 5;
-    const int knobBottom = 40 + textBoxToButtonGap + extraBottom;
+    const int knobBottom = 40 + textBoxToButtonGap;
     int knobSize = juce::jmin(
         static_cast<int>(juce::jlimit(100, 220, maxKnob) * 1.1f),
         maxKnob,
@@ -195,15 +194,15 @@ void CrossfeedAudioProcessorEditor::paint(juce::Graphics& g)
     g.fillAll(lookAndFeel_.getBgColor());
 
     auto headerArea = getLocalBounds().reduced(12, 10).removeFromTop(52);
-    auto leftArea = headerArea.removeFromLeft(210);
+    auto leftArea = headerArea.removeFromLeft(175);
 
     // Row 1: Logo + NEON SUN
     const int logoSize = static_cast<int>(31 * 1.2f);
     const int gap = 4;
 
     const int textPullUp = 5;
-    const float titleFontSize = 24.0f;
-    const float subFontSize = 14.0f;
+    const float titleFontSize = 21.6f;
+    const float subFontSize = 12.6f;
 
     juce::Rectangle<int> logoRect;
     if (logo_ != nullptr)
@@ -234,7 +233,7 @@ void CrossfeedAudioProcessorEditor::paint(juce::Graphics& g)
     }
 
     // Row 2: Meier Crossfeed, inline with logo (starts just after it)
-    auto row2 = getLocalBounds().reduced(12, 10).removeFromTop(52).removeFromLeft(210);
+    auto row2 = getLocalBounds().reduced(12, 10).removeFromTop(52).removeFromLeft(175);
     row2.removeFromTop(logoSize + gap);
     row2.setY(row2.getY() - textPullUp);
     g.setFont(juce::Font(juce::FontOptions(subFontSize, juce::Font::plain)));
