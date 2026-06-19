@@ -19,7 +19,7 @@ public:
 private:
     CrossfeedAudioProcessor& processor_;
     CrossfeedLookAndFeel lookAndFeel_;
-    juce::Image logo_;
+    std::unique_ptr<juce::Drawable> logo_;
 
     std::unique_ptr<juce::Component> mainPanel_;
     std::unique_ptr<juce::Component> advancedPanel_;

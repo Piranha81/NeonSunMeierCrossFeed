@@ -72,7 +72,7 @@ target_include_directories(CrossfeedPlugin PRIVATE
 juce_add_binary_data(PluginResources
     NAMESPACE BinaryData
     SOURCES
-        ${CMAKE_SOURCE_DIR}/resources/Logo.png
+        ${CMAKE_SOURCE_DIR}/resources/NS_logo.svg
 )
 
 target_link_libraries(CrossfeedPlugin PRIVATE

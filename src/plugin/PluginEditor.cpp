@@ -11,8 +11,8 @@ CrossfeedAudioProcessorEditor::CrossfeedAudioProcessorEditor(
 {
     setLookAndFeel(&lookAndFeel_);
 
-    logo_ = juce::ImageCache::getFromMemory(BinaryData::Logo_png,
-                                            BinaryData::Logo_pngSize);
+    logo_ = juce::Drawable::createFromImageData(BinaryData::NS_logo_svg,
+                                                BinaryData::NS_logo_svgSize);
 
     createMainPanel();
     createAdvancedPanel();
@@ -129,46 +129,63 @@ void CrossfeedAudioProcessorEditor::resized()
     mainPanel_->setBounds(getLocalBounds());
     advancedPanel_->setBounds(getLocalBounds());
 
-    // Bypass button position (same in both modes)
+    // Knob size (shared between modes for stable bypass position)
     const int maxKnob = juce::jmin(area.getWidth(), area.getHeight()) - 20;
+    const int textBoxToButtonGap = 10;
+    const int extraBottom = 5;
+    const int knobBottom = 40 + textBoxToButtonGap + extraBottom;
     int knobSize = juce::jmin(
-        static_cast<int>(juce::jlimit(100, 220, maxKnob) * 1.2f),
-        maxKnob);
+        static_cast<int>(juce::jlimit(100, 220, maxKnob) * 1.1f),
+        maxKnob,
+        area.getHeight() - knobBottom);
+
+    // Bypass button position (same in both modes)
     const auto bypassRect = [&]
     {
-        auto mainArea = area.withSizeKeepingCentre(knobSize, knobSize + 40);
+        auto mainArea = area.withSizeKeepingCentre(knobSize, knobSize + knobBottom);
         mainArea.removeFromTop(knobSize);
+        mainArea.removeFromTop(textBoxToButtonGap);
         return mainArea.removeFromTop(32).withSizeKeepingCentre(70, 24);
     }();
     bypassButton_.setBounds(bypassRect);
 
     if (showAdvanced_)
     {
-        auto gridArea = area.reduced(6);
-        const int cellW = gridArea.getWidth() / 2;
-        const int cellH = gridArea.getHeight() / 2;
+        // Grid: less top padding, stop 5px above the bypass button
+        auto gridArea = area.reduced(4);
+        gridArea.setBottom(bypassRect.getY() - 5);
+        gridArea.removeFromTop(2);
 
-        auto setCell = [](juce::Rectangle<int> cell, juce::Label& label,
-                          juce::Slider& slider)
+        if (gridArea.getHeight() > 0)
         {
-            cell.reduce(6, 6);
-            label.setBounds(cell.removeFromTop(14));
-            cell.removeFromTop(5);
-            slider.setBounds(cell);
-        };
+            const int cellW = gridArea.getWidth() / 2;
+            const int cellH = gridArea.getHeight() / 2;
 
-        auto row0 = gridArea.removeFromTop(cellH);
-        auto row1 = gridArea;
+            auto setCell = [](juce::Rectangle<int> cell, juce::Label& label,
+                              juce::Slider& slider)
+            {
+                cell.reduce(6, 2);
+                label.setBounds(cell.removeFromTop(14));
+                cell.removeFromTop(5);
+                slider.setBounds(cell);
+            };
 
-        setCell(row0.removeFromLeft(cellW), bassCompLabel_, bassCompSlider_);
-        setCell(row0,                        gainTrimLabel_, gainTrimSlider_);
-        setCell(row1.removeFromLeft(cellW), midFreqLabel_,  midFreqSlider_);
-        setCell(row1,                        highFreqLabel_, highFreqSlider_);
+            auto row0 = gridArea.removeFromTop(cellH);
+            auto row1 = gridArea;
+
+            setCell(row0.removeFromLeft(cellW), bassCompLabel_, bassCompSlider_);
+            setCell(row0,                        gainTrimLabel_, gainTrimSlider_);
+            setCell(row1.removeFromLeft(cellW), midFreqLabel_,  midFreqSlider_);
+            setCell(row1,                        highFreqLabel_, highFreqSlider_);
+        }
     }
     else
     {
+        // 10px padding between header/brand text and depth knob
+        auto knobArea = area;
+        knobArea.removeFromTop(10);
         depthSlider_.setBounds(
-            area.withSizeKeepingCentre(knobSize, knobSize + 40)
+            knobArea.withSizeKeepingCentre(knobSize, knobSize + knobBottom)
                 .removeFromTop(knobSize).reduced(6));
     }
 }
@@ -181,22 +198,21 @@ void CrossfeedAudioProcessorEditor::paint(juce::Graphics& g)
     auto leftArea = headerArea.removeFromLeft(210);
 
     // Row 1: Logo + NEON SUN
-    const int logoSize = static_cast<int>(26 * 1.2f);
+    const int logoSize = static_cast<int>(31 * 1.2f);
     const int gap = 4;
 
-    const auto pullUp = 10;
+    const int textPullUp = 5;
     const float titleFontSize = 24.0f;
     const float subFontSize = 14.0f;
 
     juce::Rectangle<int> logoRect;
-    if (logo_.isValid())
+    if (logo_ != nullptr)
     {
         logoRect = leftArea.removeFromLeft(logoSize)
                     .withSizeKeepingCentre(logoSize, logoSize);
-        logoRect.setY(logoRect.getY() - pullUp);
-        g.drawImageWithin(logo_, logoRect.getX(), logoRect.getY(),
-                          logoRect.getWidth(), logoRect.getHeight(),
-                          juce::RectanglePlacement::centred);
+        logoRect.setY(logoRect.getY());
+        logo_->drawWithin(g, logoRect.toFloat(),
+                          juce::RectanglePlacement::centred, 1.0f);
         leftArea.removeFromLeft(gap);
     }
 
@@ -206,21 +222,21 @@ void CrossfeedAudioProcessorEditor::paint(juce::Graphics& g)
     g.setFont(neonFont);
     {
         auto r = leftArea.removeFromLeft(static_cast<int>(neonWidth));
-        r.setHeight(r.getHeight() - pullUp * 2);
+        r.setHeight(r.getHeight() - textPullUp * 2);
         g.drawText("NEON", r, juce::Justification::centredLeft);
     }
 
     g.setFont(juce::Font(juce::FontOptions(titleFontSize, juce::Font::plain)));
     {
         auto r = leftArea;
-        r.setHeight(r.getHeight() - pullUp * 2);
+        r.setHeight(r.getHeight() - textPullUp * 2);
         g.drawText("SUN", r, juce::Justification::centredLeft);
     }
 
     // Row 2: Meier Crossfeed, inline with logo (starts just after it)
     auto row2 = getLocalBounds().reduced(12, 10).removeFromTop(52).removeFromLeft(210);
     row2.removeFromTop(logoSize + gap);
-    row2.setY(row2.getY() - pullUp);
+    row2.setY(row2.getY() - textPullUp);
     g.setFont(juce::Font(juce::FontOptions(subFontSize, juce::Font::plain)));
     g.setColour(juce::Colour(0xFFAAAAAA));
     g.drawText("Meier Crossfeed",
