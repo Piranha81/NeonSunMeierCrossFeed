@@ -241,4 +241,16 @@ void CrossfeedAudioProcessorEditor::paint(juce::Graphics& g)
     g.drawText("Meier Crossfeed",
                row2.withLeft(logoRect.getRight() > 0 ? logoRect.getRight() + gap : row2.getX()),
                juce::Justification::centredLeft);
+
+#ifdef CROSSFEED_DEBUG_OVERLAY
+    DebugOverlay::paintOverlay(g, *this, mousePos_);
+#endif
 }
+
+#ifdef CROSSFEED_DEBUG_OVERLAY
+void CrossfeedAudioProcessorEditor::mouseMove(const juce::MouseEvent& e)
+{
+    mousePos_ = e.position;
+    repaint();
+}
+#endif

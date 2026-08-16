@@ -5,6 +5,10 @@
 
 #include <LookAndFeel.h>
 
+#ifdef CROSSFEED_DEBUG_OVERLAY
+#  include <DebugOverlay.h>
+#endif
+
 class CrossfeedAudioProcessor;
 
 class CrossfeedAudioProcessorEditor   : public juce::AudioProcessorEditor
@@ -15,6 +19,10 @@ public:
 
     void resized() override;
     void paint(juce::Graphics& g) override;
+
+#ifdef CROSSFEED_DEBUG_OVERLAY
+    void mouseMove(const juce::MouseEvent& e) override;
+#endif
 
 private:
     CrossfeedAudioProcessor& processor_;
@@ -53,6 +61,10 @@ private:
     void createMainPanel();
     void createAdvancedPanel();
     void toggleAdvanced();
+
+#ifdef CROSSFEED_DEBUG_OVERLAY
+    juce::Point<float> mousePos_{};
+#endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CrossfeedAudioProcessorEditor)
 };
