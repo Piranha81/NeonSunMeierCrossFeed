@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Cache JUCE modules
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/build/_deps
+          key: juce-deps-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DPLUGIN_VERSION=$v
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Run tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package VST3
+        shell: pwsh
+        run: |
+          $vst3 = Get-ChildItem -Recurse -Filter "*.vst3" -Directory build |
+                  Select-Object -First 1
+          Compress-Archive -Path $vst3.FullName `
+            -DestinationPath "NeonSunMeierCrossFeed-windows-vst3.zip"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: NeonSunMeierCrossFeed-windows-vst3.zip
+          generate_release_notes: true

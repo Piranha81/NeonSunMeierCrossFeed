@@ -4,6 +4,14 @@
 
 #include <cmath>
 
+namespace
+{
+    // Rotary range ≈ 270° (from 225° to 315° going clockwise). Used by all
+    // rotary sliders; the LookAndFeel honours the actual angles passed by JUCE.
+    constexpr float kRotaryStartAngle = 1.25f * juce::MathConstants<float>::pi;
+    constexpr float kRotaryEndAngle   = 2.75f * juce::MathConstants<float>::pi;
+} // namespace
+
 CrossfeedAudioProcessorEditor::CrossfeedAudioProcessorEditor(
     CrossfeedAudioProcessor& processor)
     : AudioProcessorEditor(&processor)
@@ -21,18 +29,14 @@ CrossfeedAudioProcessorEditor::CrossfeedAudioProcessorEditor(
 
     toggleAdvancedButton_.setButtonText("Advanced");
     toggleAdvancedButton_.setClickingTogglesState(true);
-    toggleAdvancedButton_.setColour(juce::TextButton::buttonColourId,
-                                    juce::Colour(0xFF555555));
-    toggleAdvancedButton_.setColour(juce::TextButton::buttonOnColourId,
-                                    juce::Colour(0xFF4A90D9));
     toggleAdvancedButton_.setColour(juce::TextButton::textColourOffId,
-                                    juce::Colour(0xFF888888));
+                                    juce::Colour(0xFFBCC4CC));
     toggleAdvancedButton_.setColour(juce::TextButton::textColourOnId,
                                     juce::Colours::white);
     toggleAdvancedButton_.onClick = [this] { toggleAdvanced(); };
     addAndMakeVisible(toggleAdvancedButton_);
 
-    setSize(290, 340);
+    setSize(280, 340);
     setResizable(true, true);
     setResizeLimits(275, 300, 600, 600);
 }
@@ -50,6 +54,7 @@ void CrossfeedAudioProcessorEditor::createMainPanel()
     depthSlider_.setSliderStyle(juce::Slider::RotaryVerticalDrag);
     depthSlider_.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 60, 20);
     depthSlider_.setNumDecimalPlacesToDisplay(0);
+    depthSlider_.setRotaryParameters(kRotaryStartAngle, kRotaryEndAngle, true);
     mainPanel_->addAndMakeVisible(depthSlider_);
 
     depthAttachment_ = std::make_unique<SliderAttachment>(
@@ -57,14 +62,10 @@ void CrossfeedAudioProcessorEditor::createMainPanel()
 
     bypassButton_.setButtonText("On");
     bypassButton_.setClickingTogglesState(true);
-    bypassButton_.setColour(juce::TextButton::buttonColourId,
-                            juce::Colour(0xFF4A90D9));
-    bypassButton_.setColour(juce::TextButton::buttonOnColourId,
-                            juce::Colour(0xFF555555));
     bypassButton_.setColour(juce::TextButton::textColourOffId,
-                            juce::Colours::white);
+                            juce::Colour(0xFFBCC4CC));
     bypassButton_.setColour(juce::TextButton::textColourOnId,
-                            juce::Colour(0xFF888888));
+                            juce::Colours::white);
     bypassAttachment_ = std::make_unique<ButtonAttachment>(
         processor_.getAPVTS(), "bypass", bypassButton_);
 
@@ -81,6 +82,7 @@ void CrossfeedAudioProcessorEditor::createAdvancedPanel()
     {
         slider.setSliderStyle(juce::Slider::RotaryVerticalDrag);
         slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 60, 20);
+        slider.setRotaryParameters(kRotaryStartAngle, kRotaryEndAngle, true);
         advancedPanel_->addAndMakeVisible(slider);
 
         label.setText(text, juce::dontSendNotification);

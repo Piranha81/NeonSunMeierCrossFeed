@@ -5,7 +5,7 @@
 
 include(FetchContent)
 
-set(CATCH2_VERSION 3.7.0)
+set(CATCH2_VERSION 3.7.1)
 
 FetchContent_Declare(
     Catch2

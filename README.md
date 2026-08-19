@@ -66,7 +66,7 @@ The parameters exposed to the DAW (verified in the source):
 
 ### Install the prebuilt plugin
 
-1. Go to the [**Releases**](../../releases) page of this repository.
+1. Go to the [**Releases**](/Releases) page of this repository.
 2. Download the latest `Meier Crossfeed.vst3` bundle for Windows.
 3. Copy it into your system VST3 folder:
    - Standard location: `%PROGRAMFILES%\Common Files\VST3\`
