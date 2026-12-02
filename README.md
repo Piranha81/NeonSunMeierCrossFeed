@@ -42,6 +42,8 @@ The extended filter yields natural delay times up to about 3 kHz (the crossfeed 
 - **No adaptation period** needed; the effect is subtle by design and free of the artifacts other tools require you to "get used to".
 - **Adjustable** crossfeed depth, crossfeed gain, mid and high filter frequencies, and bass compensation (see the parameters table below).
 - **Low CPU usage** from a lightweight header-only DSP core.
+- **Click-free bypass** — the crossfeed gain is ramped out over ~20 ms instead of being switched off in a single sample, and the dry path is never scaled, so bypass is a bit-exact passthrough.
+- **Live crossfeed activity streaks** around the Depth knob, driven by the signal the DSP is actually injecting (dark in silence, dimmed while bypassed).
 - **VST3 format**, compatible with most modern DAWs.
 
 The parameters exposed to the DAW (verified in the source):
@@ -99,6 +101,12 @@ build/CrossfeedPlugin_artefacts/Release/VST3/Meier Crossfeed.vst3
 ```
 
 When `COPY_PLUGIN_AFTER_BUILD` is enabled (as it is in this project), JUCE also copies the `.vst3` directly into your system VST3 folder after a successful build (this may require admin rights).
+
+The project also configures a Standalone wrapper app for UI development without a DAW. It is not part of the release, but can be built with:
+
+```bash
+cmake --build build --target CrossfeedPlugin_Standalone
+```
 
 ### Build the tests (DSP layer only, no JUCE)
 

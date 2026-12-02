@@ -67,26 +67,52 @@ CrossfeedAudioProcessor::CrossfeedAudioProcessor()
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
     , apvts_(*this, nullptr, "Parameters", createParameterLayout())
 {
+    cacheParameterPointers();
 }
 
 CrossfeedAudioProcessor::~CrossfeedAudioProcessor() = default;
 
 // =============================================================================
+void CrossfeedAudioProcessor::cacheParameterPointers()
+{
+    // getRawParameterValue() performs a map lookup, so it must not run on the
+    // audio thread. The pointers stay valid for the lifetime of the APVTS.
+    depthParam_         = apvts_.getRawParameterValue("depth");
+    crossfeedGainParam_ = apvts_.getRawParameterValue("crossfeedGainDb");
+    midFreqParam_       = apvts_.getRawParameterValue("midFrequencyHz");
+    highFreqParam_      = apvts_.getRawParameterValue("highFrequencyHz");
+    bassCompParam_      = apvts_.getRawParameterValue("bassCompensationDb");
+    bypassParam_        = apvts_.getRawParameterValue("bypass");
+
+    jassert (depthParam_ != nullptr && crossfeedGainParam_ != nullptr
+             && midFreqParam_ != nullptr && highFreqParam_ != nullptr
+             && bassCompParam_ != nullptr && bypassParam_ != nullptr);
+}
+
+void CrossfeedAudioProcessor::pushParametersToDsp()
+{
+    // Atomic loads only: allocation-free and safe on the audio thread.
+    MeierExtendedCrossfeed::Parameters p;
+    p.depth              = depthParam_        ->load (std::memory_order_relaxed);
+    p.crossfeedGainDb    = crossfeedGainParam_->load (std::memory_order_relaxed);
+    p.midFrequencyHz     = midFreqParam_      ->load (std::memory_order_relaxed);
+    p.highFrequencyHz    = highFreqParam_     ->load (std::memory_order_relaxed);
+    p.bassCompensationDb = bassCompParam_     ->load (std::memory_order_relaxed);
+
+    crossfeed_.setParameters (p);
+}
+
+// =============================================================================
 void CrossfeedAudioProcessor::prepareToPlay(double sampleRate, int /*samplesPerBlock*/)
 {
     crossfeed_.prepare(sampleRate);
-
-    MeierExtendedCrossfeed::Parameters p;
-    p.depth              = apvts_.getRawParameterValue("depth")->load();
-    p.crossfeedGainDb    = apvts_.getRawParameterValue("crossfeedGainDb")->load();
-    p.midFrequencyHz     = apvts_.getRawParameterValue("midFrequencyHz")->load();
-    p.highFrequencyHz    = apvts_.getRawParameterValue("highFrequencyHz")->load();
-    p.bassCompensationDb = apvts_.getRawParameterValue("bassCompensationDb")->load();
-    crossfeed_.setParameters(p);
+    pushParametersToDsp();
+    publishActivity (0.0f);
 }
 
 void CrossfeedAudioProcessor::releaseResources()
 {
+    publishActivity (0.0f);
 }
 
 void CrossfeedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
@@ -98,28 +124,38 @@ void CrossfeedAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     const auto numSamples  = buffer.getNumSamples();
 
     if (numSamples == 0)
+    {
+        publishActivity (0.0f);
         return;
+    }
 
-    // ── Bypass or mono: pass through unchanged ───────────────────────────
-    const bool bypassed = *apvts_.getRawParameterValue("bypass") > 0.5f;
-    if (numChannels < 2 || bypassed)
+    // ── Bypass ───────────────────────────────────────────────────────────
+    // Handled inside the DSP so the crossfeed is ramped to zero instead of
+    // being switched off in one sample: click-free, and bit-exact once the
+    // ramp has settled.
+    const bool bypassed = bypassParam_->load (std::memory_order_relaxed) > 0.5f;
+    crossfeed_.setBypass (bypassed);
+
+    // Pushed even while bypassed, so the targets are already current when
+    // bypass is released.
+    pushParametersToDsp();
+
+    // ── Mono: pass through unchanged ─────────────────────────────────────
+    if (numChannels < 2)
+    {
+        publishActivity (0.0f);
         return;
+    }
 
     auto* left  = buffer.getWritePointer(0);
     auto* right = buffer.getWritePointer(1);
 
-    // ── Read current parameters ─────────────────────────────────────────
-    MeierExtendedCrossfeed::Parameters p;
-    p.depth              = apvts_.getRawParameterValue("depth")->load();
-    p.crossfeedGainDb    = apvts_.getRawParameterValue("crossfeedGainDb")->load();
-    p.midFrequencyHz     = apvts_.getRawParameterValue("midFrequencyHz")->load();
-    p.highFrequencyHz    = apvts_.getRawParameterValue("highFrequencyHz")->load();
-    p.bassCompensationDb = apvts_.getRawParameterValue("bassCompensationDb")->load();
-
-    crossfeed_.setParameters(p);
-
     // ── Process ─────────────────────────────────────────────────────────
     crossfeed_.processBlock(left, right, numSamples);
+
+    // ── Metering: crossfeed activity for the UI aura ─────────────────────
+    // Zero while bypassed, so the aura never shows a stale value.
+    publishActivity (bypassed ? 0.0f : crossfeed_.getCrossfeedActivity());
 
     // ── 3+ channels: propagate processed stereo to remaining channels ───
     for (int ch = 2; ch < numChannels; ++ch)

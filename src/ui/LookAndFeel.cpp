@@ -6,6 +6,7 @@ CrossfeedLookAndFeel::CrossfeedLookAndFeel()
     , fgColor_    (0xFF2A2D31)   // soft dark surface
     , accentColor_(0xFF5BC8E7)   // restrained neon cyan
     , textColor_  (0xFFBCC4CC)   // soft muted white
+    , fuchsiaColor_(0xFFF45BC8)  // neon fuchsia, paired with the cyan accent
 {
 }
 
@@ -183,53 +184,112 @@ void CrossfeedLookAndFeel::drawLinearSlider(
 }
 
 // =============================================================================
+// =============================================================================
+// Buttons
+//
+// One shared compact rectangular style for every clickable control: a 1 px
+// cyan outline on the plugin background, filled with the accent when selected.
+// Deliberately flat — no gradient, glow, bevel or shadow — so the buttons stay
+// precise and understated next to the knobs.
+//
+// States, in order of precedence: disabled, pressed, selected (accent fill),
+// hover, normal. Hover and press only shift the fill lightness, so the
+// cyan/dark relationship is identical in every state.
+// =============================================================================
+
+bool CrossfeedLookAndFeel::isVisuallySelected(const juce::Button& button) noexcept
+{
+    const bool invert = static_cast<bool>(
+        button.getProperties().getWithDefault(kInvertToggleVisualProperty, false));
+
+    return invert ? ! button.getToggleState() : button.getToggleState();
+}
+
 void CrossfeedLookAndFeel::drawButtonBackground(
     juce::Graphics& g, juce::Button& button, const juce::Colour& /*backgroundColour*/,
     bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown)
 {
-    // Inset the pill slightly so the on-state glow can breathe inside the bounds.
-    const auto bounds = button.getLocalBounds().toFloat().reduced(2.0f);
-    const float corner = bounds.getHeight() * 0.5f;   // pill shape
+    // Inset by one pixel: a 1 px stroke centred on the path then spans
+    // 0.5..1.5 px inside the component, so the outline is never clipped.
+    // The full component bounds stay clickable.
+    const auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
 
-    const bool enabled = button.isEnabled();
-    const bool isOn    = button.getToggleState();
-    const bool down    = shouldDrawButtonAsDown;
-    const float alpha  = enabled ? 1.0f : 0.45f;
+    if (bounds.getWidth() <= 1.0f || bounds.getHeight() <= 1.0f)
+        return;
 
-    const auto accent  = accentColor_.withMultipliedAlpha(alpha);
-    const auto surface = fgColor_.withMultipliedAlpha(alpha);
+    const bool enabled  = button.isEnabled();
+    const bool selected = isVisuallySelected(button);
+    const bool down     = enabled && shouldDrawButtonAsDown;
+    const bool hover    = enabled && shouldDrawButtonAsHighlighted && ! down;
 
-    // Press / hover feedback scales the body gradient (mirrors the knob body).
-    float boost = 1.0f;
-    if (down)                               boost = 0.85f;
-    else if (shouldDrawButtonAsHighlighted) boost = 1.06f;
+    // Disabled: the whole control is drawn at reduced opacity.
+    const float alpha = enabled ? 1.0f : 0.45f;
 
-    // --- On state: restrained three-pass glow, like the rotary active arc ----
-    if (isOn)
+    const auto accent = accentColor_.withMultipliedAlpha(alpha);
+    const auto bg     = bgColor_.withMultipliedAlpha(alpha);
+
+    // --- Flat fill: background normally, accent when selected ---------------
+    auto fill = selected ? accent : bg;
+
+    // Hover lifts the fill, press settles it just below hover. Lightness only:
+    // the fill never stops being either the background or the accent.
+    if (enabled)
     {
-        g.setColour(accent.withAlpha(0.10f));
-        g.fillRoundedRectangle(bounds.expanded(1.5f), corner + 1.5f);
-
-        g.setColour(accent.withAlpha(0.28f));
-        g.fillRoundedRectangle(bounds.expanded(0.5f), corner + 0.5f);
+        if (down)       fill = fill.withMultipliedLightness(selected ? 0.90f : 1.15f);
+        else if (hover) fill = fill.withMultipliedLightness(selected ? 1.06f : 1.35f);
     }
 
-    // --- Body with the same subtle depth gradient as the knobs ----------------
-    const auto base = isOn ? accent : surface;
-    const float w = bounds.getWidth();
-    const float h = bounds.getHeight();
-    juce::ColourGradient bodyGrad(
-        base.withMultipliedLightness(1.20f * boost),
-        bounds.getX() + w * 0.30f, bounds.getY() + h * 0.30f,
-        base.withMultipliedLightness(0.70f * boost),
-        bounds.getX() + w * 0.75f, bounds.getY() + h * 0.75f,
-        true);
-    g.setGradientFill(bodyGrad);
-    g.fillRoundedRectangle(bounds, corner);
+    g.setColour(fill);
+    g.fillRoundedRectangle(bounds, kButtonCornerRadius);
 
-    // Subtle dark bezel for crispness against the background
-    g.setColour(juce::Colour(0xFF000000).withAlpha(0.45f * alpha));
-    g.drawRoundedRectangle(bounds, corner, 1.0f);
+    // --- 1 px cyan outline: same weight, inset and radius in both states ----
+    g.setColour(accent);
+    g.drawRoundedRectangle(bounds, kButtonCornerRadius, 1.0f);
+
+    // --- Keyboard focus: drawn inside, so it can never be clipped -----------
+    // Uses the text colour of the current state, which is always the opposite
+    // of the fill: accent on the dark button, background on the accent one.
+    if (enabled && button.hasKeyboardFocus(true))
+    {
+        g.setColour(selected ? bgColor_ : accentColor_);
+        g.drawRoundedRectangle(bounds.reduced(2.0f), kButtonCornerRadius, 1.0f);
+    }
+}
+
+void CrossfeedLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
+                                          bool /*shouldDrawButtonAsHighlighted*/,
+                                          bool /*shouldDrawButtonAsDown*/)
+{
+    g.setFont(getTextButtonFont(button, button.getHeight()));
+
+    const bool enabled  = button.isEnabled();
+    const bool selected = isVisuallySelected(button);
+
+    // The label always takes the opposite role to the fill: accent on the dark
+    // button, plugin background on the accent-filled one.
+    auto colour = selected ? bgColor_ : accentColor_;
+    if (! enabled)
+        colour = colour.withMultipliedAlpha(0.45f);
+
+    g.setColour(colour);
+
+    // Fixed horizontal padding: the label never shifts between states, and it
+    // matches the previous pill layout, so nothing moves on screen.
+    const int yIndent   = juce::jmin(3, button.proportionOfHeight(0.3f));
+    const int textWidth = button.getWidth() - kButtonTextPadding * 2;
+
+    if (textWidth > 0)
+        g.drawFittedText(button.getButtonText(),
+                         kButtonTextPadding, yIndent, textWidth,
+                         button.getHeight() - yIndent * 2,
+                         juce::Justification::centred, 1, 0.9f);
+}
+
+juce::Font CrossfeedLookAndFeel::getTextButtonFont(juce::TextButton&, int buttonHeight)
+{
+    // 24 px buttons get 12 px text; clamped so the label never overflows the
+    // 24 px button and never becomes illegible at the minimum window size.
+    return juce::Font(juce::FontOptions(juce::jlimit(11.5f, 13.5f, buttonHeight * 0.50f)));
 }
 
 // =============================================================================

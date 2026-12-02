@@ -1,0 +1,50 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "compaction": {
+    "auto": true,
+    "keep": {
+      "tokens": 20000
+    },
+    "buffer": 30000
+  },
+  "tool_output": {
+    "max_lines": 3000,
+    "max_bytes": 80000
+  },
+  "media": {
+    "image": {
+      "auto_resize": true,
+      "max_width": 2500,
+      "max_height": 2500,
+      "max_base64_bytes": 8000000
+    }
+  },
+  "providers": {
+    "opencode": {
+      "models": {
+        "deepseek-v4.1-flash-free": {
+          "name": "DeepSeek V4.1 Flash Free",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          }
+        }
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "serena": {
+        "type": "local",
+        "command": [
+          "C:\\Users\\Roberto\\.local\\bin\\serena.exe",
+          "start-mcp-server",
+          "--project-from-cwd",
+          "--context",
+          "agent"
+        ]
+      }
+    }
+  }
+}
