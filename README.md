@@ -1,15 +1,8 @@
 # NeonSun Meier Crossfeed
 
-> A lightweight VST3 plugin that brings Meier's natural crossfeed into your DAW — transparent speaker-like listening on headphones, with no artifacts and no adaptation period.
+> A lightweight audio plugin that brings Meier's natural crossfeed into your DAW — transparent speaker-like listening on headphones, with no artifacts and no adaptation period.
 
 A minimal, low-CPU crossfeed plugin for mixing, mastering, and casual listening on headphones. It applies Jan Meier's extended "natural crossfeed" algorithm to recreate the gentle acoustic crosstalk of speakers in a room — without reverb, comb filtering, or any break-in period.
-
-<!-- Badges — fill in once published -->
-[![License](https://img.shields.io/badge/license-TODO-lightgrey.svg)](#license) <!-- TODO: replace with real license badge once a LICENSE file is added -->
-[![Platform](https://img.shields.io/badge/platform-Windows%2064--bit-blue.svg)](#compatibility--installation)
-[![JUCE](https://img.shields.io/badge/JUCE-framework-22A7F0.svg)](https://github.com/juce-framework/JUCE)
-[![C++](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)](https://en.cppreference.com/)
-[![Format](https://img.shields.io/badge/format-VST3-9B4F96.svg)](#compatibility--installation)
 
 ![Plugin UI](plugin_ui.png?v=2)
 
@@ -44,7 +37,7 @@ The extended filter yields natural delay times up to about 3 kHz (the crossfeed 
 - **Low CPU usage** from a lightweight header-only DSP core.
 - **Click-free bypass** — the crossfeed gain is ramped out over ~20 ms instead of being switched off in a single sample, and the dry path is never scaled, so bypass is a bit-exact passthrough.
 - **Live crossfeed activity streaks** around the Depth knob, driven by the signal the DSP is actually injecting (dark in silence, dimmed while bypassed).
-- **VST3 format**, compatible with most modern DAWs.
+- **Multi-format build**, with VST3, CLAP, AU, and LV2 available according to platform.
 
 The parameters exposed to the DAW (verified in the source):
 
@@ -61,72 +54,15 @@ The parameters exposed to the DAW (verified in the source):
 
 > The UI shows a single **Depth** knob in the main panel, with **Bass Comp**, **Trim** (crossfeed gain), **Mid Freq**, and **High Freq** under an **Advanced** toggle.
 
-## Compatibility & Installation
+## Build and distribution
 
-- **Format:** VST3 (64-bit only).
-- **OS:** **Windows 64-bit**
-
-### Install the prebuilt plugin
-
-1. Go to the [**Releases**](/Releases) page of this repository.
-2. Download the latest `Meier Crossfeed.vst3` bundle for Windows.
-3. Copy it into your system VST3 folder:
-   - Standard location: `%PROGRAMFILES%\Common Files\VST3\`
-   - Per-user location (recommended, no admin rights): `%LOCALAPPDATA%\Programs\Common\VST3\`
-4. Rescan plugins in your DAW (most do this automatically on launch).
-
-## Building from source
-
-The project uses **CMake ≥ 3.22**, **C++20**, and the **JUCE** framework, with **Ninja** as the recommended generator.
-
-### Prerequisites
-
-- CMake ≥ 3.22 on your `PATH`.
-- A 64-bit C++20 compiler (the project is built and tested on Windows with MSVC / Visual Studio 2022 Build Tools).
-- [JUCE](https://github.com/juce-framework/JUCE), provided in one of these ways (checked in order by [`cmake/JUCE.cmake`](cmake/JUCE.cmake)):
-
-### Build the VST3
-
-From the repository root (use a shell with your compiler's 64-bit environment loaded, e.g. an *"x64 Native Tools Command Prompt for VS 2022"* on Windows):
-
-```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --target CrossfeedPlugin_VST3
-```
-
-The resulting plugin bundle is written under:
-
-```
-build/CrossfeedPlugin_artefacts/Release/VST3/Meier Crossfeed.vst3
-```
-
-When `COPY_PLUGIN_AFTER_BUILD` is enabled (as it is in this project), JUCE also copies the `.vst3` directly into your system VST3 folder after a successful build (this may require admin rights).
-
-The project also configures a Standalone wrapper app for UI development without a DAW. It is not part of the release, but can be built with:
-
-```bash
-cmake --build build --target CrossfeedPlugin_Standalone
-```
-
-### Build the tests (DSP layer only, no JUCE)
-
-```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
-cmake --build build --target crossfeed_tests
-# run directly:
-build/tests/crossfeed_tests.exe
-# …or via CTest:
-ctest --test-dir build
-```
+The distribution matrix covers Windows x64, macOS Universal and Linux x64.
+See [build and validation](docs/BUILD.md) and [packaging and distribution](docs/PACKAGING.md).
+Configure from a supported native compiler shell. Build outputs are kept under the build directory.
 
 ## License & Acknowledgements
 
-### License
-
-<!-- TODO: A LICENSE file has not been added to the repository yet.
-     Please add one and let me know the license so I can update this section
-     and the badge above (e.g. GPL-3.0-or-later, MIT, etc.). -->
-The license for this project is **TODO**. A `LICENSE` file needs to be added to the repository before distribution.
+The project source uses the MIT License. See [LICENSE](LICENSE). JUCE and the bundled SDKs have separate terms listed in the [build documentation](docs/BUILD.md).
 
 ### Acknowledgements
 
