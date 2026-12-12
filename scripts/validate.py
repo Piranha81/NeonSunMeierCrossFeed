@@ -163,29 +163,20 @@ def registered_au(bundle, enabled, logs):
         return
     if os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("RUNNER_OS") != "macOS":
         raise ValueError("Automatic AU registration is only available on the disposable macOS CI runner")
-    system_registration = os.getenv("NEONSUN_CI_SYSTEM_AU") == "1"
-    directory = (Path("/Library") if system_registration else Path.home() / "Library")
-    directory /= "Audio/Plug-Ins/Components"
-    prefix = ["sudo", "-n"] if system_registration else []
-    if system_registration:
-        subprocess.run([*prefix, "mkdir", "-p", str(directory)], check=True, timeout=30)
-    else:
-        directory.mkdir(parents=True, exist_ok=True)
+    directory = Path.home() / "Library/Audio/Plug-Ins/Components"
+    directory.mkdir(parents=True, exist_ok=True)
     registered = directory / bundle.name
     # Exclusive creation prevents replacement of a previously installed unit.
-    subprocess.run([*prefix, "mkdir", str(registered)], check=True, timeout=30)
+    registered.mkdir()
     try:
         logged(logs / "AU-registration.txt",
-               [*prefix, "ditto", str(bundle), str(registered)])
+               ["ditto", str(bundle), str(registered)])
         if inventory(registered) != inventory(bundle):
             raise ValueError("The registered AU differs from the built bundle")
         # The directory entry is created before ditto populates the bundle.
         # Signal the completed installation to the component registrar.
-        if system_registration:
-            subprocess.run([*prefix, "touch", "-m", str(directory)], check=True, timeout=30)
-        else:
-            os.utime(directory)
-        # Apple discovers AUv2 components in the standard Components folders.
+        os.utime(directory)
+        # Apple discovers AUv2 components in the per-user Components folder.
         # Ask the disposable user's registrar to restart if it is already running.
         with (logs / "AU-discovery.txt").open("wb") as stream:
             for command in (
@@ -202,10 +193,7 @@ def registered_au(bundle, enabled, logs):
                 stream.flush()
         yield registered
     finally:
-        if system_registration:
-            subprocess.run([*prefix, "rm", "-r", str(registered)], check=True, timeout=30)
-        else:
-            shutil.rmtree(registered)
+        shutil.rmtree(registered)
 
 
 def validate(args):

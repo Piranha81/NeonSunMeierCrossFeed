@@ -98,12 +98,36 @@ jobs:
           echo "CLAP_VALIDATOR_PATH=$(tail -n 1 build/ci/reports/clap-validator-provision.txt | tr -d '\r')" >> "$GITHUB_ENV"
 
       - name: Run CTest and validate release bundles
-        env:
-          NEONSUN_CI_SYSTEM_AU: ${{ runner.os == 'macOS' && '1' || '0' }}
         run: |
           args=()
           if [ "$RUNNER_OS" = macOS ]; then args+=(--register-ci-au); fi
           python scripts/validate.py --build build/ci --logs build/ci/reports "${args[@]}"
+
+      - name: Collect macOS Audio Unit loader diagnostics
+        if: failure() && runner.os == 'macOS'
+        timeout-minutes: 3
+        run: |
+          if [ -f build/ci/reports/AU-auval.txt ]; then
+            /usr/bin/log show --last 5m --style compact --info \
+              --predicate 'process == "AudioComponentRegistrar" OR process == "auvaltool" OR process BEGINSWITH "AUHostingService"' \
+              > build/ci/reports/AU-system-log.txt 2>&1 || echo "Unified log collection failed"
+            python - > build/ci/reports/AU-native-loader.txt 2>&1 <<'PY'
+          import ctypes
+          from pathlib import Path
+          import platform
+          import plistlib
+
+          (bundle,) = Path("build/ci").glob("*_artefacts/Release/AU/*.component")
+          with (bundle / "Contents/Info.plist").open("rb") as stream:
+              metadata = plistlib.load(stream)
+          binary = bundle / "Contents/MacOS" / metadata["CFBundleExecutable"]
+          factory = metadata["AudioComponents"][0]["factoryFunction"]
+          print(f"{platform.machine()}: loading {binary} and resolving {factory}", flush=True)
+          library = ctypes.CDLL(str(binary.resolve()))
+          getattr(library, factory)
+          print("AU factory symbol resolved")
+          PY
+          fi
 
       - name: Set up Inno Setup 6.4.3
         if: runner.os == 'Windows'
