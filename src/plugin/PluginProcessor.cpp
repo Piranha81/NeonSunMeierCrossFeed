@@ -1,6 +1,11 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+namespace
+{
+constexpr auto stateRoot = "Parameters";
+}
+
 // =============================================================================
 juce::AudioProcessorValueTreeState::ParameterLayout
 CrossfeedAudioProcessor::createParameterLayout()
@@ -16,7 +21,12 @@ CrossfeedAudioProcessor::createParameterLayout()
         0.5f,
         AudioParameterFloatAttributes()
             .withStringFromValueFunction([](float v, int)
-                { return juce::String(static_cast<int>(v * 100.0f)) + "%"; })));
+                { return juce::String(v * 100.0f, 0) + "%"; })
+            .withValueFromStringFunction([](const juce::String& text)
+                {
+                    const auto value = text.getFloatValue();
+                    return text.trimEnd().endsWithChar('%') ? value / 100.0f : value;
+                })));
 
     // Crossfeed gain trim
     layout.add(std::make_unique<AudioParameterFloat>(
@@ -65,7 +75,7 @@ CrossfeedAudioProcessor::CrossfeedAudioProcessor()
     : AudioProcessor(BusesProperties()
                         .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
-    , apvts_(*this, nullptr, "Parameters", createParameterLayout())
+    , apvts_(*this, nullptr, stateRoot, createParameterLayout())
 {
     cacheParameterPointers();
 }
@@ -193,8 +203,18 @@ void CrossfeedAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 
 void CrossfeedAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
+    // JUCE's decoder can parse a clipped XML payload. Require the complete
+    // length-prefixed payload and terminator before parsing it.
+    constexpr int headerBytes = 2 * sizeof(juce::uint32);
+    if (data == nullptr || sizeInBytes <= headerBytes)
+        return;
+    const auto* bytes = static_cast<const char*>(data);
+    const auto xmlBytes = juce::ByteOrder::littleEndianInt(bytes + sizeof(juce::uint32));
+    if (xmlBytes >= static_cast<juce::uint32>(sizeInBytes - headerBytes)
+        || bytes[headerBytes + xmlBytes] != '\0')
+        return;
     std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, sizeInBytes));
-    if (xml != nullptr)
+    if (xml != nullptr && xml->getTagName() == stateRoot)
         apvts_.replaceState(juce::ValueTree::fromXml(*xml));
 }
 

@@ -1,29 +1,26 @@
 # AGENTS.md — NeonSunMeierCrossFeed
 
-## Build system
+## Build and distribution
 
-- CMake 3.22+, C++20, 64-bit only
-- Generator: Ninja. Configure with: `cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release`
-- Build all: `cmake --build build`
-- Build plugin only: `cmake --build build --target CrossfeedPlugin`
-- Build tests only: `cmake --build build --target crossfeed_tests`
-
-## Tests
-
-- Catch2 v3.7.0 (auto-downloaded via FetchContent)
-- DSP-layer only (no JUCE plugin tests)
-- Run: `ctest --test-dir build` or `.\build\tests\crossfeed_tests.exe`
+- Use CMake 3.22+, C++20 and the debug/release presets or the native generator commands in [docs/BUILD.md](docs/BUILD.md).
+- Preserve JUCE 8.0.13. Use SHA-256-verified upstream archives or documented local copies of pinned sources. Keep machine-specific paths in ignored local settings.
+- Build VST3 and CLAP on Windows x64, VST3/AU/CLAP on macOS Universal (12.0+), and VST3/CLAP/LV2 on Linux x64 (Ubuntu 22.04 userspace, glibc 2.35, GCC 11).
+- Standalone is disabled by default and exclusively for explicit local GUI work. It never ships or runs in CI.
+- Preserve names and the existing wrapper/parameter identities. Use CLAP ID `com.neonsun.meiercrossfeed` and LV2 URI `urn:neonsun:plugin:meiercrossfeed`.
+- Edit the authoritative `VERSION` via `python scripts/version.py`. Validate with CTest (Catch2 3.7.1 DSP tests), pluginval at strictness 5, clap-validator, and LV2 discovery on Linux. Package validated native artifacts with the stable filenames and checksums in [docs/PACKAGING.md](docs/PACKAGING.md).
+- The GitHub workflow builds, tests, validates and packages. Release publication needs a separate authorized operation.
 
 ## Architecture
 
-Five CMake targets:
+Core CMake targets:
 
 | Target | Type | Description |
 |--------|------|-------------|
 | `crossfeed_dsp` | `INTERFACE` (header-only) | Pure C++20 DSP, **no JUCE dependency** |
-| `CrossfeedPlugin` | Shared code library | JUCE AudioProcessor + Editor, common to both formats |
-| `CrossfeedPlugin_VST3` | VST3 bundle | The shipped plugin |
-| `CrossfeedPlugin_Standalone` | Executable | Dev wrapper app for UI work without a DAW |
+| `CrossfeedPlugin` | Shared code library | JUCE AudioProcessor + Editor, common to all wrappers |
+| `CrossfeedPlugin_VST3` | VST3 bundle | VST3 on all three platforms |
+| `CrossfeedPlugin_CLAP`, `CrossfeedPlugin_AU`, `CrossfeedPlugin_LV2` | Plug-in wrapper | Platform-dependent distribution matrix |
+| `CrossfeedPlugin_Standalone` | Executable | Opt-in local app for GUI work |
 | `crossfeed_tests` | Executable | Catch2 tests of `crossfeed_dsp` |
 
 ## Project layout
@@ -36,7 +33,7 @@ src/
   ui/LookAndFeel.h/.cpp           — custom JUCE LookAndFeel
 tests/
   dsp/MeierExtendedCrossfeedTests.cpp
-JUCE/                              — in-repo clone (gitignored)
+JUCE/                              — optional local source copy (gitignored)
 resources/                         — NS_logo.svg (embedded via juce_add_binary_data → BinaryData::NS_logo_svg)
 ```
 
@@ -85,11 +82,9 @@ motion. Drawing reuses 16 preallocated `juce::Path` buckets (colour × alpha).
 
 ## JUCE notes
 
-- **JUCE is in-repo** (`./JUCE/`) but listed in `.gitignore`. Not a submodule. Each dev must provide their own copy.
-- JUCE is located via `cmake/JUCE.cmake` which checks: `JUCE_ROOT` env var → `JUCE_DIR` env var → `./JUCE/` → `find_package(JUCE CONFIG)`.
-- Plugin: VST3 (shipped) plus a Standalone dev wrapper; stereo in/out, no MIDI, no synth. Bypasses for mono input.
-- Manufacturer: `PLUGIN_MANUFACTURER "Neonsun"`, product: `PRODUCT_NAME "Meier Crossfeed"` in CMakeLists.txt.
-- Binary resources: use `juce_add_binary_data(PluginResources SOURCES ...)`, include `BinaryData.h`, access via `BinaryData::Filename_ext` / `BinaryData::Filename_extSize`.
+- The plug-in preserves stereo input/output, no MIDI, and the existing mono bypass.
+- Preserve manufacturer `NeonSun`, product `Meier Crossfeed`, manufacturer code `NsMC`, and plug-in code `CrFd`.
+- Binary resources use `juce_add_binary_data(PluginResources SOURCES ...)` and `BinaryData.h`.
 
 ## Plugin parameters (APVTS)
 
@@ -120,3 +115,7 @@ motion. Drawing reuses 16 preallocated `juce::Path` buckets (colour × alpha).
   crossfeed, so the meter is exactly zero by construction.
 - If the host stops calling `processBlock`, the aura takes ~0.5 s (15 timer
   ticks) to settle to rest instead of following the 200 ms release.
+
+## Authorization
+
+Ask before Git state changes or remote Git/GitHub operations, including dependency acquisition via Git. Each operation requires separate approval. Inspect the working tree without optional locks. Preserve DSP, GUI, parameter semantics, and existing work. Consult the user on architecture, JUCE upgrades, licensing, compatibility baselines, visible IDs and material installer changes. Use English throughout.

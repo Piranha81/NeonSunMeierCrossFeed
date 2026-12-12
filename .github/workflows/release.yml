@@ -1,49 +1,181 @@
-name: Release
+name: Build and package
 
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build-windows:
-    runs-on: windows-latest
+  native:
+    name: ${{ matrix.platform }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows-x64
+            runner: windows-2022
+          - platform: macOS-Universal
+            runner: macos-15
+          - platform: Linux-x64
+            runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 2
+
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
-          submodules: recursive
+          persist-credentials: false
 
-      - name: Cache JUCE modules
-        uses: actions/cache@v4
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
         with:
-          path: ${{ github.workspace }}/build/_deps
-          key: juce-deps-${{ hashFiles('CMakeLists.txt') }}
+          python-version: '3.12'
 
-      - name: Configure
+      - name: Record version and tools
+        id: version
+        run: |
+          version=$(python scripts/version.py show)
+          printf "version=%s\n" "$version" >> "$GITHUB_OUTPUT"
+          cmake --version
+          python --version
+
+      - name: Set up Linux development and validation dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+             gcc-11 g++-11 ninja-build pkg-config lv2-dev lilv-utils xvfb xauth \
+             libasound2-dev libfreetype6-dev libfontconfig1-dev libgl1-mesa-dev \
+             libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
+             libxrandr-dev libxrender-dev
+
+      - name: Configure Windows x64
+        if: runner.os == 'Windows'
+        run: |
+          cmake -S . -B build/ci -G 'Visual Studio 17 2022' -A x64 \
+             -DFETCHCONTENT_BASE_DIR="$RUNNER_TEMP/neonsun-deps" -DNEONSUN_DEV_STANDALONE=OFF
+
+      - name: Configure macOS Universal
+        if: runner.os == 'macOS'
+        run: |
+          cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release \
+             '-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64' -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+             -DFETCHCONTENT_BASE_DIR="$RUNNER_TEMP/neonsun-deps" -DNEONSUN_DEV_STANDALONE=OFF
+
+      - name: Configure Linux x64
+        if: runner.os == 'Linux'
+        env:
+          CC: gcc-11
+          CXX: g++-11
+        run: |
+          cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release \
+             -DFETCHCONTENT_BASE_DIR="$RUNNER_TEMP/neonsun-deps" -DNEONSUN_DEV_STANDALONE=OFF
+
+      - name: Compile
+        run: cmake --build build/ci --config Release
+
+      - name: Set up pinned validators
+        run: |
+          mkdir -p build/ci/reports
+          for tool in pluginval clap-validator; do
+            python scripts/provision-validator.py "$tool" --root "$RUNNER_TEMP/neonsun-tools" \
+               | tee "build/ci/reports/$tool-provision.txt"
+          done
+          echo "PLUGINVAL_PATH=$(tail -n 1 build/ci/reports/pluginval-provision.txt | tr -d '\r')" >> "$GITHUB_ENV"
+          echo "CLAP_VALIDATOR_PATH=$(tail -n 1 build/ci/reports/clap-validator-provision.txt | tr -d '\r')" >> "$GITHUB_ENV"
+
+      - name: Run CTest and validate release bundles
+        run: |
+          args=()
+          if [ "$RUNNER_OS" = macOS ]; then args+=(--register-ci-au); fi
+          python scripts/validate.py --build build/ci --logs build/ci/reports "${args[@]}"
+
+      - name: Collect macOS Audio Unit loader diagnostics
+        if: failure() && runner.os == 'macOS'
+        timeout-minutes: 3
+        run: |
+          if [ -f build/ci/reports/AU-auval.txt ]; then
+            /usr/bin/log show --last 5m --style compact --info \
+              --predicate 'process == "AudioComponentRegistrar" OR process == "auvaltool" OR process BEGINSWITH "AUHostingService"' \
+              > build/ci/reports/AU-system-log.txt 2>&1 || echo "Unified log collection failed"
+            python - > build/ci/reports/AU-native-loader.txt 2>&1 <<'PY'
+          import ctypes
+          from pathlib import Path
+          import platform
+          import plistlib
+
+          (bundle,) = Path("build/ci").glob("*_artefacts/Release/AU/*.component")
+          with (bundle / "Contents/Info.plist").open("rb") as stream:
+              metadata = plistlib.load(stream)
+          binary = bundle / "Contents/MacOS" / metadata["CFBundleExecutable"]
+          factory = metadata["AudioComponents"][0]["factoryFunction"]
+          print(f"{platform.machine()}: loading {binary} and resolving {factory}", flush=True)
+          library = ctypes.CDLL(str(binary.resolve()))
+          getattr(library, factory)
+          print("AU factory symbol resolved")
+          PY
+          fi
+
+      - name: Set up Inno Setup 6.4.3
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $v = "${{ github.ref_name }}".TrimStart('v')
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DPLUGIN_VERSION=$v
+          $inno = Join-Path $env:RUNNER_TEMP 'inno-6.4.3'
+          $installer = Join-Path $env:RUNNER_TEMP 'innosetup-6.4.3.exe'
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-6_4_3/innosetup-6.4.3.exe'
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          $sha = 'f3c42116542c4cc57263c5ba6c4feabfc49fe771f2f98a79d2f7628b8762723b'
+          if ((Get-FileHash -LiteralPath $installer).Hash -ne $sha) { throw 'Inno Setup hash mismatch' }
+          $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/NOICONS', ('/DIR="{0}"' -f $inno))
+          $installed = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
+          $iscc = Join-Path $inno 'ISCC.exe'
+          if ($installed.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $iscc)) { throw 'Inno Setup installation failed' }
+          "ISCC_PATH=$iscc" >> $env:GITHUB_ENV
 
-      - name: Build
-        run: cmake --build build --config Release
-
-      - name: Run tests
-        run: ctest --test-dir build -C Release --output-on-failure
-
-      - name: Package VST3
-        shell: pwsh
+      - name: Package checked bundles
         run: |
-          $vst3 = Get-ChildItem -Recurse -Filter "*.vst3" -Directory build |
-                  Select-Object -First 1
-          Compress-Archive -Path $vst3.FullName `
-            -DestinationPath "NeonSunMeierCrossFeed-windows-vst3.zip"
+          python scripts/package.py --build build/ci package \
+             --validation build/ci/reports/validated.json --output build/ci/packages
 
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
+      - name: Collect packages and checksums
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          files: NeonSunMeierCrossFeed-windows-vst3.zip
-          generate_release_notes: true
+          name: ${{ matrix.platform }}-${{ steps.version.outputs.version }}-${{ github.run_attempt }}
+          path: build/ci/packages/
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Collect validation and build logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: diagnostics-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            build/ci/reports/*.txt
+            build/ci/Testing/Temporary/LastTest.log
+            build/ci/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: ignore
+
+  release-gate:
+    name: Complete platform matrix
+    needs: native
+    if: always()
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Require all native checks and packages
+        env:
+          NATIVE_RESULT: ${{ needs.native.result }}
+        run: test "$NATIVE_RESULT" = success
