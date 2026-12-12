@@ -157,7 +157,7 @@ def inspect_bundle(bundle, fmt, info, logs, dumpbin):
 
 
 @contextmanager
-def registered_au(bundle, enabled, logs):
+def registered_au(bundle, enabled, logs, au):
     if not enabled:
         yield bundle
         return
@@ -175,22 +175,41 @@ def registered_au(bundle, enabled, logs):
             raise ValueError("The registered AU differs from the built bundle")
         # Apple discovers AUv2 components in the per-user Components folder.
         # Ask the disposable user's registrar to restart if it is already running.
-        with (logs / "AU-discovery.txt").open("wb") as stream:
-            for command in (
-                ["plutil", "-p", str(registered / "Contents" / "Info.plist")],
-                ["codesign", "--verify", "--verbose=2", str(registered)],
-                ["killall", "AudioComponentRegistrar"],
-                ["auval", "-a"],
-            ):
-                stream.write(f"{subprocess.list2cmdline(command)}\n".encode())
-                stream.flush()
-                result = subprocess.run(command, check=False, stdout=stream,
-                                        stderr=subprocess.STDOUT, timeout=30)
-                stream.write(f"\nExit status: {result.returncode}\n\n".encode())
-                stream.flush()
-        yield registered
+        signature = ["codesign", "--verify", "--verbose=2", str(registered)]
+        refresh = ["killall", "AudioComponentRegistrar"]
+        enumerate_au = ["auval", "-a"]
+        validate_au = ["auval", "-v", au["type"], au["subtype"], au["manufacturer"]]
+        au_diagnostics(logs / "AU-discovery.txt", [
+            ["plutil", "-p", str(registered / "Contents" / "Info.plist")],
+            signature, refresh, enumerate_au,
+        ])
+        try:
+            yield registered
+        finally:
+            # The required validators above see the original bytes. Only the
+            # disposable registration copy is signed, then it is removed.
+            if os.getenv("NEONSUN_AU_SIGNING_PROBE") == "1":
+                au_diagnostics(logs / "AU-ad-hoc-comparison.txt", [
+                    ["codesign", "--force", "--sign", "-", str(registered)],
+                    signature, refresh, enumerate_au, validate_au,
+                ])
     finally:
         shutil.rmtree(registered)
+
+
+def au_diagnostics(path, commands):
+    with path.open("wb") as stream:
+        for command in commands:
+            stream.write(f"{subprocess.list2cmdline(command)}\n".encode())
+            stream.flush()
+            try:
+                result = subprocess.run(command, check=False, stdout=stream,
+                                        stderr=subprocess.STDOUT, timeout=60)
+                status = f"Exit status: {result.returncode}"
+            except (OSError, subprocess.TimeoutExpired) as error:
+                status = str(error)
+            stream.write(f"\n{status}\n\n".encode())
+            stream.flush()
 
 
 def validate(args):
@@ -232,7 +251,7 @@ def validate(args):
         inspect_bundle(bundle, fmt, info, logs, dumpbin)
         if fmt in {"VST3", "AU"}:
             register = fmt == "AU" and args.register_ci_au
-            with registered_au(bundle, register, logs) as target:
+            with registered_au(bundle, register, logs, info.get("au")) as target:
                 if register:
                     au = info["au"]
                     report = logged(logs / "AU-auval.txt", [
