@@ -98,8 +98,6 @@ jobs:
           echo "CLAP_VALIDATOR_PATH=$(tail -n 1 build/ci/reports/clap-validator-provision.txt | tr -d '\r')" >> "$GITHUB_ENV"
 
       - name: Run CTest and validate release bundles
-        env:
-          NEONSUN_AU_SIGNING_PROBE: ${{ runner.os == 'macOS' && '1' || '0' }}
         run: |
           args=()
           if [ "$RUNNER_OS" = macOS ]; then args+=(--register-ci-au); fi
