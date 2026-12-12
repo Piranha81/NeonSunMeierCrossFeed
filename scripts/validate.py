@@ -175,8 +175,19 @@ def registered_au(bundle, enabled, logs):
             raise ValueError("The registered AU differs from the built bundle")
         # Apple discovers AUv2 components in the per-user Components folder.
         # Ask the disposable user's registrar to restart if it is already running.
-        subprocess.run(["killall", "AudioComponentRegistrar"], check=False,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        with (logs / "AU-discovery.txt").open("wb") as stream:
+            for command in (
+                ["plutil", "-p", str(registered / "Contents" / "Info.plist")],
+                ["codesign", "--verify", "--verbose=2", str(registered)],
+                ["killall", "AudioComponentRegistrar"],
+                ["auval", "-a"],
+            ):
+                stream.write(f"{subprocess.list2cmdline(command)}\n".encode())
+                stream.flush()
+                result = subprocess.run(command, check=False, stdout=stream,
+                                        stderr=subprocess.STDOUT, timeout=30)
+                stream.write(f"\nExit status: {result.returncode}\n\n".encode())
+                stream.flush()
         yield registered
     finally:
         shutil.rmtree(registered)
