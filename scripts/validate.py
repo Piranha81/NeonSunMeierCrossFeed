@@ -238,37 +238,9 @@ def validate(args):
             with registered_au(bundle, register, logs) as target:
                 if register:
                     au = info["au"]
-                    command = [
+                    report = logged(logs / "AU-auval.txt", [
                         "auval", "-v", au["type"], au["subtype"], au["manufacturer"],
-                    ]
-                    try:
-                        report = logged(logs / "AU-auval.txt", command)
-                    except subprocess.CalledProcessError:
-                        if "didn't find the component" in (logs / "AU-auval.txt").read_text(
-                                encoding="utf-8", errors="replace"):
-                            # Probe the version field only on the disposable
-                            # copy. Keep the original unsigned validation result.
-                            plist = target / "Contents" / "Info.plist"
-                            with (logs / "AU-version-probe.txt").open("wb") as stream:
-                                for probe in (
-                                    ["plutil", "-replace", "AudioComponents.0.version",
-                                     "-integer", "1", str(plist)],
-                                    ["plutil", "-extract", "AudioComponents.0.version",
-                                     "raw", "-o", "-", str(plist)],
-                                    ["touch", "-m", str(target.parent)],
-                                    ["killall", "AudioComponentRegistrar"],
-                                    ["auval", "-a"],
-                                    command,
-                                ):
-                                    stream.write(f"{subprocess.list2cmdline(probe)}\n".encode())
-                                    stream.flush()
-                                    result = subprocess.run(probe, stdout=stream, stderr=subprocess.STDOUT,
-                                                            timeout=45, check=False)
-                                    stream.write(f"\nExit status: {result.returncode}\n\n".encode())
-                                    stream.flush()
-                                    if probe[0] == "plutil" and result.returncode:
-                                        break
-                        raise
+                    ])
                     if "AU VALIDATION SUCCEEDED" not in report:
                         raise ValueError("auval did not report successful validation")
                 command = [pluginval, "--strictness-level", "5", "--timeout-ms", "120000",

@@ -129,6 +129,35 @@ jobs:
           PY
           fi
 
+      - name: Compare AU discovery with the upstream JUCE example
+        if: failure() && runner.os == 'macOS'
+        timeout-minutes: 12
+        run: |
+          if [ -f build/ci/reports/AU-auval.txt ]; then
+            exec > build/ci/reports/AU-upstream-control.txt 2>&1
+            control="$RUNNER_TEMP/au-discovery-control"
+            mkdir -p "$control"
+            cat > "$control/CMakeLists.txt" <<'CMAKE'
+          cmake_minimum_required(VERSION 3.22)
+          project(AUDiscoveryControl LANGUAGES C CXX)
+          add_subdirectory("${JUCE_SOURCE}" juce)
+          add_subdirectory("${JUCE_SOURCE}/examples/CMake/AudioPlugin" control)
+          CMAKE
+            cmake -S "$control" -B "$control/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DJUCE_SOURCE="$RUNNER_TEMP/neonsun-deps/juce-src" -DCMAKE_OSX_ARCHITECTURES=arm64 \
+              -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+            cmake --build "$control/build" --target AudioPluginExample_AU
+            components="$HOME/Library/Audio/Plug-Ins/Components"
+            target="$components/Audio Plugin Example.component"
+            mkdir "$target"
+            trap 'rm -r -- "$target"' EXIT
+            ditto "$control/build/control/AudioPluginExample_artefacts/Release/AU/Audio Plugin Example.component" "$target"
+            touch -m "$components"
+            killall AudioComponentRegistrar || true
+            auval -a
+            auval -v aufx Dem0 Juce
+          fi
+
       - name: Set up Inno Setup 6.4.3
         if: runner.os == 'Windows'
         shell: pwsh
