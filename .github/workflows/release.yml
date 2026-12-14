@@ -100,77 +100,8 @@ jobs:
       - name: Run CTest and validate release bundles
         run: |
           args=()
-          if [ "$RUNNER_OS" = macOS ]; then
-            {
-              sw_vers
-              uname -m
-              id -u
-              stat -f 'Console user: %Su' /dev/console
-              launchctl managername || true
-              if launchctl print "gui/$(id -u)" > /dev/null 2>&1; then
-                echo "Runner user has a GUI bootstrap domain"
-              else
-                echo "Runner user has no GUI bootstrap domain"
-              fi
-            } > build/ci/reports/AU-session.txt
-            args+=(--register-ci-au)
-          fi
+          if [ "$RUNNER_OS" = macOS ]; then args+=(--register-ci-au); fi
           python scripts/validate.py --build build/ci --logs build/ci/reports "${args[@]}"
-
-      - name: Collect macOS Audio Unit loader diagnostics
-        if: failure() && runner.os == 'macOS'
-        timeout-minutes: 3
-        run: |
-          if [ -f build/ci/reports/AU-auval.txt ]; then
-            /usr/bin/log show --last 5m --style compact --info \
-              --predicate 'process == "AudioComponentRegistrar" OR process == "auvaltool" OR process BEGINSWITH "AUHostingService"' \
-              > build/ci/reports/AU-system-log.txt 2>&1 || echo "Unified log collection failed"
-            python - > build/ci/reports/AU-native-loader.txt 2>&1 <<'PY'
-          import ctypes
-          from pathlib import Path
-          import platform
-          import plistlib
-
-          (bundle,) = Path("build/ci").glob("*_artefacts/Release/AU/*.component")
-          with (bundle / "Contents/Info.plist").open("rb") as stream:
-              metadata = plistlib.load(stream)
-          binary = bundle / "Contents/MacOS" / metadata["CFBundleExecutable"]
-          factory = metadata["AudioComponents"][0]["factoryFunction"]
-          print(f"{platform.machine()}: loading {binary} and resolving {factory}", flush=True)
-          library = ctypes.CDLL(str(binary.resolve()))
-          getattr(library, factory)
-          print("AU factory symbol resolved")
-          PY
-          fi
-
-      - name: Compare AU discovery with the upstream JUCE example
-        if: failure() && runner.os == 'macOS'
-        timeout-minutes: 12
-        run: |
-          if [ -f build/ci/reports/AU-auval.txt ]; then
-            exec > build/ci/reports/AU-upstream-control.txt 2>&1
-            control="$RUNNER_TEMP/au-discovery-control"
-            mkdir -p "$control"
-            cat > "$control/CMakeLists.txt" <<'CMAKE'
-          cmake_minimum_required(VERSION 3.22)
-          project(AUDiscoveryControl LANGUAGES C CXX)
-          add_subdirectory("${JUCE_SOURCE}" juce)
-          add_subdirectory("${JUCE_SOURCE}/examples/CMake/AudioPlugin" control)
-          CMAKE
-            cmake -S "$control" -B "$control/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-              -DJUCE_SOURCE="$RUNNER_TEMP/neonsun-deps/juce-src" -DCMAKE_OSX_ARCHITECTURES=arm64 \
-              -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
-            cmake --build "$control/build" --target AudioPluginExample_AU
-            components="$HOME/Library/Audio/Plug-Ins/Components"
-            target="$components/Audio Plugin Example.component"
-            mkdir "$target"
-            trap 'rm -r -- "$target"' EXIT
-            ditto "$control/build/control/AudioPluginExample_artefacts/Release/AU/Audio Plugin Example.component" "$target"
-            touch -m "$components"
-            killall AudioComponentRegistrar || true
-            auval -a
-            auval -v aufx Dem0 Juce
-          fi
 
       - name: Set up Inno Setup 6.4.3
         if: runner.os == 'Windows'
@@ -208,54 +139,9 @@ jobs:
           name: diagnostics-${{ matrix.platform }}-${{ github.run_attempt }}
           path: |
             build/ci/reports/*.txt
+            build/ci/reports/validated.json
             build/ci/Testing/Temporary/LastTest.log
             build/ci/CMakeFiles/CMakeConfigureLog.yaml
-          if-no-files-found: ignore
-
-  au-intel-diagnostic:
-    name: Intel AU registration diagnostic
-    runs-on: macos-26-intel
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-        with:
-          persist-credentials: false
-      - name: Build and validate the AU on native Intel
-        shell: bash
-        run: |
-          mkdir -p build/au-intel-reports
-          exec > >(tee build/au-intel-reports/auval.txt) 2>&1
-          sw_vers
-          uname -m
-          id -u
-          stat -f 'Console user: %Su' /dev/console
-          launchctl managername || true
-          if launchctl print "gui/$(id -u)" > /dev/null 2>&1; then
-            echo "Runner user has a GUI bootstrap domain"
-          else
-            echo "Runner user has no GUI bootstrap domain"
-          fi
-          cmake -S . -B build/au-intel -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            '-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64' -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
-            -DFETCHCONTENT_BASE_DIR="$RUNNER_TEMP/neonsun-deps" \
-            -DBUILD_TESTING=OFF -DNEONSUN_BUILD_CLAP=OFF -DNEONSUN_DEV_STANDALONE=OFF
-          cmake --build build/au-intel --target CrossfeedPlugin_AU --parallel 2
-          components="$HOME/Library/Audio/Plug-Ins/Components"
-          target="$components/Meier Crossfeed.component"
-          mkdir -p "$components"
-          mkdir "$target"
-          trap 'rm -r -- "$target"' EXIT
-          ditto "build/au-intel/CrossfeedPlugin_artefacts/Release/AU/Meier Crossfeed.component" "$target"
-          touch -m "$components"
-          killall AudioComponentRegistrar || true
-          auval -a
-          auval -v aufx CrFd NsMC
-      - name: Collect Intel AU diagnostics
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: diagnostics-AU-Intel-${{ github.run_attempt }}
-          path: build/au-intel-reports/
           if-no-files-found: ignore
 
   release-gate:
@@ -264,7 +150,7 @@ jobs:
     if: always()
     runs-on: ubuntu-22.04
     steps:
-      - name: Require all native checks and packages
+      - name: Require stable and experimental native packages and all applicable checks
         env:
           NATIVE_RESULT: ${{ needs.native.result }}
         run: test "$NATIVE_RESULT" = success
