@@ -60,15 +60,15 @@ Windows x64 and Linux x64 are stable distribution targets. All macOS Universal f
 See [build and validation](docs/BUILD.md) and [packaging and distribution](docs/PACKAGING.md).
 Configure from a supported native compiler shell. Build outputs are kept under the build directory.
 
-## License & Acknowledgements
+## License
 
-The project source uses the MIT License. See [LICENSE](LICENSE). JUCE and the bundled SDKs have separate terms listed in the [build documentation](docs/BUILD.md).
+NeonSun-owned source is licensed under the [MIT License](LICENSE). The plug-in is free for personal and commercial use. Bundled components have separate [license notices](THIRD_PARTY_NOTICES.txt).
 
-### Acknowledgements
+## Acknowledgements
 
 - **Meier Audio / [Meier-Audio](https://www.meier-audio.de/crossfeed.html)** — for the natural crossfeed concept and the extended filter design this plugin implements. The original theory and write-up are his; this is an independent, unaffiliated implementation.
 - **[JUCE](https://github.com/juce-framework/JUCE)** — the framework that powers the plugin and audio host interface.
-- **[Catch2](https://github.com/catchorg/Catch2)** (v3.7.0, fetched automatically via CMake) — used for the DSP-layer unit tests.
+- **[Catch2](https://github.com/catchorg/Catch2)** (v3.7.1, fetched automatically via CMake) — used for the DSP-layer unit tests.
 
 ---
 
