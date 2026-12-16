@@ -1,13 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
-# Version injected by CI from the git tag (-DPLUGIN_VERSION=...);
-# fallback keeps local builds unchanged.
-if(NOT DEFINED PLUGIN_VERSION)
-    set(PLUGIN_VERSION "1.0.0")
-endif()
+include(cmake/NeonSunVersion.cmake)
+include(cmake/NeonSunToolchain.cmake)
 
 project(CrossfeedPlugin
-    VERSION     ${PLUGIN_VERSION}
+    VERSION     ${NEONSUN_VERSION}
     DESCRIPTION "Meier-style extended natural crossfeed for headphones"
     LANGUAGES   C CXX
 )
@@ -19,14 +16,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# ── 64‑bit only ─────────────────────────────────────────────────────────────
-if(CMAKE_SIZEOF_VOID_P EQUAL 4)
-    message(FATAL_ERROR "CrossfeedPlugin requires a 64‑bit build. "
-                        "Use a 64‑bit CMake generator (e.g. \"Visual Studio 17 2022\" with -A x64).")
-endif()
-
-# ── JUCE ────────────────────────────────────────────────────────────────────
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
+include(cmake/NeonSunPlatform.cmake)
+list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 include(JUCE)
 
 # =============================================================================
@@ -49,14 +40,14 @@ target_sources(crossfeed_dsp INTERFACE
 # Target 2: CrossfeedPlugin  (JUCE VST3 / AU plugin)
 # =============================================================================
 
-# FORMATS: VST3 is the shipped plugin; Standalone is the JUCE wrapper app
-# used for rapid UI development/debug without a DAW. The Standalone target is
-# CrossfeedPlugin_Standalone (an executable). COPY_PLUGIN_AFTER_BUILD only
-# applies to plugin bundle formats (VST3/AU/...), never to the Standalone app,
-# so it remains correctly limited to the VST3.
+set(neonsun_id com.neonsun.meiercrossfeed)
+set(neonsun_lv2 urn:neonsun:plugin:meiercrossfeed)
+set(neonsun_prefix NeonSunMeierCrossFeed)
+
 juce_add_plugin(CrossfeedPlugin
     PRODUCT_NAME             "Meier Crossfeed"
-    FORMATS                  VST3 Standalone
+    FORMATS                  ${plugin_formats}
+    LV2URI                   "${neonsun_lv2}"
     PLUGIN_MANUFACTURER_CODE NsMC
     COMPANY_NAME             "NeonSun"
     PLUGIN_CODE              CrFd
@@ -64,12 +55,13 @@ juce_add_plugin(CrossfeedPlugin
     IS_SYNTH                 FALSE
     NEEDS_MIDI_INPUT         FALSE
     NEEDS_MIDI_OUTPUT        FALSE
-    COPY_PLUGIN_AFTER_BUILD  TRUE
+    COPY_PLUGIN_AFTER_BUILD  FALSE
 )
 
-target_compile_definitions(CrossfeedPlugin PUBLIC
-    JUCE_VST3_CAN_REPLACE_VST2=0
-)
+target_compile_definitions(CrossfeedPlugin PUBLIC ${neonsun_juce_definitions})
+if(MSVC)
+    target_compile_options(CrossfeedPlugin PRIVATE /utf-8)
+endif()
 
 target_sources(CrossfeedPlugin PRIVATE
     src/plugin/PluginProcessor.h
@@ -84,7 +76,6 @@ target_sources(CrossfeedPlugin PRIVATE
 target_include_directories(CrossfeedPlugin PRIVATE
     ${CMAKE_SOURCE_DIR}/src/dsp
     ${CMAKE_SOURCE_DIR}/src/ui
-    src/ui
 )
 
 juce_add_binary_data(PluginResources
@@ -130,6 +121,19 @@ endif()
 # =============================================================================
 # Target 3: crossfeed_tests
 # =============================================================================
-enable_testing()
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
 
-add_subdirectory(tests)
+if(NEONSUN_BUILD_CLAP)
+    include(NeonSunCLAP)
+    clap_juce_extensions_plugin(TARGET CrossfeedPlugin CLAP_ID "${neonsun_id}"
+        CLAP_FEATURES audio-effect utility stereo)
+    if(WIN32)
+        target_link_libraries(CrossfeedPlugin_CLAP PRIVATE CrossfeedPlugin_rc_lib)
+    endif()
+endif()
+
+set(neonsun_target CrossfeedPlugin)
+include(NeonSunMetadata)

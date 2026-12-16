@@ -41,3 +41,7 @@ Testing/
 
 # Generated cache files
 .cache/
+# Local dependency settings and Python tooling
+CMakeUserPresets.json
+/.clap-deps/
+__pycache__/
